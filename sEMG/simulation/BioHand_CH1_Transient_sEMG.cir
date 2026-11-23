@@ -1,0 +1,46 @@
+* BioHand CH1 Analog Front-End (post-INA333): 2nd-Order HPF + Gain(22.3x) + 2nd-Order LPF + ADC Clamp
+* Component values synced with real PCB hardware (R21=4.7k, R22=110k, R26=2k)
+
+.include UniversalOpAmp2.lib
+.model BAT54 D(Is=.1u Rs=2.2 N=1 Cjo=12p M=.3 Eg=.69 Xti=2 Iave=300m Vpk=30 mfg=Vishay type=Schottky)
+
+* Analog Power Supply 3V3A
+V3V3A 3V3A 0 3.3
+
+* VREF = 1.65V divider + U1D buffer (R16=1M, R20=1M, C9=1u)
+R16 3V3A VREF_RAW 1Meg
+R20 VREF_RAW 0 1Meg
+C9 VREF_RAW 0 1u
+XU1D VREF_RAW VREF 3V3A 0 VREF level2 Avol=100k GBW=1Meg Slew=0.6Meg Rail=0.025 Ilimit=23m
+
+* Stage 1: 2nd-Order Sallen-Key HPF (fc ~ 20.24 Hz, Q ~ 0.700)
+* C14=100n, C15=100n, R27=56.2k (feedback), R22=110k (to VREF)
+C14 CH1_INA_OUT HPF_MID 100n
+C15 HPF_MID HPF_INP 100n
+R27 HPF_MID CH1_HPF_OUT 56.2k
+R22 HPF_INP VREF 110k
+XU1A HPF_INP CH1_HPF_OUT 3V3A 0 CH1_HPF_OUT level2 Avol=100k GBW=1Meg Slew=0.6Meg Rail=0.025 Ilimit=23m
+
+* Stage 2: Non-Inverting AC Gain Stage (Gain = 1 + R23/R21 = 1 + 100k/4.7k = 22.28 V/V = 26.96 dB)
+R21 GAIN_INM VREF 4.7k
+R23 GAIN_INM CH1_GAIN_OUT 100k
+XU1B CH1_HPF_OUT GAIN_INM 3V3A 0 CH1_GAIN_OUT level2 Avol=100k GBW=1Meg Slew=0.6Meg Rail=0.025 Ilimit=23m
+
+* Stage 3: 2nd-Order Sallen-Key LPF (fc ~ 441.3 Hz, Q ~ 0.707)
+* R24=25.5k, R25=25.5k, C17=20n (feedback), C11=10n (to VREF)
+R24 CH1_GAIN_OUT LPF_MID 25.5k
+R25 LPF_MID LPF_INP 25.5k
+C17 LPF_MID CH1_LPF_OUT 20n
+C11 LPF_INP VREF 10n
+XU1C LPF_INP CH1_LPF_OUT 3V3A 0 CH1_LPF_OUT level2 Avol=100k GBW=1Meg Slew=0.6Meg Rail=0.025 Ilimit=23m
+
+* Stage 4: Output ADC RC Filter + BAT54S Clamp (R26=2k, C16=1n, D1=BAT54S)
+R26 CH1_LPF_OUT ADC_CH1 2k
+C16 ADC_CH1 0 1n
+D1_LOW 0 ADC_CH1 BAT54
+D1_HIGH ADC_CH1 3V3A BAT54
+
+* Transient sEMG Input Source (post-INA333 waveform)
+Vina CH1_INA_OUT 0 PWL file="semg_ina_out.pwl"
+.tran 0 1.2 0 100u
+.end

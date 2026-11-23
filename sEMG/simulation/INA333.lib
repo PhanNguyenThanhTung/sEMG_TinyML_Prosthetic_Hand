@@ -1,0 +1,16 @@
+* Behavioral 3-OpAmp Instrumentation Amplifier Model for TI INA333
+* Pin order: 1=RG1  2=VIN-  3=VIN+  4=V-  5=REF  6=VOUT  7=V+  8=RG2
+* Transfer: VOUT = V(REF) + (1 + 100k / R_G) * (V(VIN+) - V(VIN-))
+.subckt INA333 1 2 3 4 5 6 7 8
+* Input stage op-amps: non-inv=VIN+(3), inv=RG1(1), out=N1; non-inv=VIN-(2), inv=RG2(8), out=N2
+X_A1 3 1 7 4 N1 level2 Avol=100k GBW=350k Slew=0.16Meg Rail=0.05 Ilimit=15m Rin=100G Vos=25u
+X_A2 2 8 7 4 N2 level2 Avol=100k GBW=350k Slew=0.16Meg Rail=0.05 Ilimit=15m Rin=100G Vos=0
+R_f1 N1 1 50k
+R_f2 N2 8 50k
+* Difference amplifier stage (0.1% resistor precision -> realistic high CMRR)
+R_d1 N2 DIFF_M 50k
+R_d2 DIFF_M 6 50k
+R_d3 N1 DIFF_P 50k
+R_d4 DIFF_P 5 50k
+X_A3 DIFF_P DIFF_M 7 4 6 level2 Avol=100k GBW=350k Slew=0.16Meg Rail=0.05 Ilimit=15m Rin=100G
+.ends INA333
