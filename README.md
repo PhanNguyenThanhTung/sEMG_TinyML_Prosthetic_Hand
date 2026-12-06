@@ -13,6 +13,13 @@ Supported hand states:
 - `CLOSE` (1): Fist / flexion (Flexor muscles, CH1 on `GPIO4`)
 - `OPEN` (2): Extended palm / extension (Extensor muscles, CH2 on `GPIO5`)
 
+### Project Description & Design Notes
+
+- **Antagonistic Dual-Channel Sensing:** Instead of relying on a single amplitude threshold, the hardware measures both the anterior forearm flexor (`CH1`) and posterior extensor (`CH2`) relative to an electrically neutral elbow bone reference (Olecranon). This separates flexion (`CLOSE`) and extension (`OPEN`) intents directly at the physiological source.
+- **Single-Supply AFE & Hardware Calibration:** Powered from a single `3.3V` rail, the AFE establishes a `1.65V` mid-rail virtual ground (`VREF`) so bipolar sEMG swings fit the ESP32-S3 `ADC_ATTEN_DB_12` range (`0 - 3.3V`). Stage 1 (`INA333`) keeps gain moderate (`13.2x`) to avoid saturation from Ag/AgCl electrode half-cell DC offsets, followed by a 2nd-order Sallen-Key HPF (`20.24 Hz`), secondary AC gain (`22.28x`, `~294x` total), a 2nd-order LPF (`441.3 Hz`), `BAT54S` ADC protection clamps, and an `ADUM1201` digital isolator on the UART header for safe USB connection.
+- **Dual-Core Real-Time Processing & Anti-Chatter Pipeline:** Core 0 handles deterministic `1000 Hz` ADC sampling and UART command I/O, while Core 1 runs DC baseline tracking, `50 Hz` mains notch filtering, Hudgins feature extraction, and TinyML classification every `50 ms` (`200 ms` sliding window, 75% overlap). Raw tree probabilities pass through exponential smoothing (`alpha = 0.45`), a confidence/margin hysteresis gate (`0.62` / `0.18`), and `3/5` temporal majority voting before integrating proportional hand position (`0 - 100%`).
+- **Zero-Install Verification & Calibration:** The `UI/` module bundles Three.js and WebXR hand models offline and uses the browser Web Serial API so users can inspect `1 kHz` filtered waveforms (`scope.html`), tune thresholds or switch between real ADC and built-in synthetic sEMG (`MODE,ADC` / `MODE,SIM`), and visualize 3D hand actuation (`index.html`) without desktop dependencies.
+
 ---
 
 ## System Architecture
