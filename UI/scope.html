@@ -1,0 +1,1419 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>sEMG Biohand — Oscilloscope & Telemetry</title>
+    <style>
+        :root {
+            --bg-app: #0b0f14;
+            --bg-panel: #121821;
+            --bg-elevated: #18202c;
+            --border: #243041;
+            --text-primary: #e6edf3;
+            --text-muted: #8b949e;
+            --ch1: #f59e0b;
+            --ch2: #14b8a6;
+            --accent: #38bdf8;
+            --ok: #22c55e;
+            --warn: #eab308;
+            --danger: #ef4444;
+            --font-sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+            --font-mono: "Cascadia Code", "JetBrains Mono", "Consolas", monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: var(--bg-app);
+            color: var(--text-primary);
+            font-family: var(--font-sans);
+            font-size: 13px;
+            line-height: 1.4;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Top Toolbar */
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 10px 16px;
+            background: var(--bg-panel);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .toolbar-group {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding-right: 12px;
+            border-right: 1px solid var(--border);
+        }
+
+        .status-led {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--text-muted);
+            flex-shrink: 0;
+        }
+
+        .status-led.connected {
+            background: var(--ok);
+            box-shadow: 0 0 8px rgba(34, 197, 94, 0.7);
+        }
+
+        .brand h1 {
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: 0.2px;
+        }
+
+        .brand span {
+            display: block;
+            font-size: 11px;
+            color: var(--text-muted);
+            font-family: var(--font-mono);
+        }
+
+        button, select, input[type="text"] {
+            font-family: var(--font-sans);
+            font-size: 12px;
+            color: var(--text-primary);
+            background: var(--bg-elevated);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 6px 10px;
+            outline: none;
+        }
+
+        button {
+            cursor: pointer;
+            font-weight: 500;
+            transition: background-color 0.12s, border-color 0.12s;
+            white-space: nowrap;
+        }
+
+        button:hover:not(:disabled) {
+            background: #212c3c;
+            border-color: #36475f;
+        }
+
+        button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        button.primary {
+            background: #0284c7;
+            border-color: #0369a1;
+            color: #ffffff;
+        }
+
+        button.primary:hover:not(:disabled) {
+            background: #0369a1;
+        }
+
+        button.danger {
+            background: #b91c1c;
+            border-color: #991b1b;
+            color: #ffffff;
+        }
+
+        button.active {
+            background: rgba(56, 189, 248, 0.16);
+            border-color: var(--accent);
+            color: #e0f2fe;
+        }
+
+        button.paused {
+            background: rgba(234, 179, 8, 0.18);
+            border-color: var(--warn);
+            color: #fef08a;
+        }
+
+        .seg-group {
+            display: inline-flex;
+            background: var(--bg-app);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 2px;
+            gap: 2px;
+        }
+
+        .seg-group button {
+            border: none;
+            background: transparent;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        .seg-group button.active {
+            background: var(--bg-elevated);
+            color: var(--text-primary);
+            box-shadow: inset 0 0 0 1px var(--border);
+        }
+
+        .control-label {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-left: 4px;
+        }
+
+        /* Main Workbench Grid */
+        .workspace {
+            flex: 1;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 360px;
+            gap: 12px;
+            padding: 12px 16px;
+            min-height: 0;
+        }
+
+        @media (max-width: 1120px) {
+            .workspace {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .panel {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+
+        .panel-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 8px 12px;
+            border-bottom: 1px solid var(--border);
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .scope-column {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            min-height: 0;
+        }
+
+        .scope-panel {
+            flex: 1;
+            min-height: 260px;
+        }
+
+        .rms-panel {
+            height: 145px;
+        }
+
+        .canvas-wrap {
+            position: relative;
+            flex: 1;
+            width: 100%;
+            min-height: 0;
+            background: #070a0e;
+            border-radius: 0 0 8px 8px;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .scope-legend {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            text-transform: none;
+            letter-spacing: 0;
+        }
+
+        .legend-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            color: var(--text-primary);
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .legend-item.muted {
+            opacity: 0.4;
+        }
+
+        .swatch {
+            width: 10px;
+            height: 3px;
+            border-radius: 2px;
+        }
+
+        .cursor-readout {
+            position: absolute;
+            top: 8px;
+            right: 10px;
+            background: rgba(11, 15, 20, 0.88);
+            border: 1px solid var(--border);
+            border-radius: 5px;
+            padding: 4px 8px;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-primary);
+            pointer-events: none;
+            display: none;
+        }
+
+        /* Right Sidebar */
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            min-height: 0;
+        }
+
+        .metrics-body {
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .ch-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .ch-name {
+            font-weight: 600;
+            font-size: 13px;
+        }
+
+        .ch1-color { color: var(--ch1); }
+        .ch2-color { color: var(--ch2); }
+
+        .badge {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            padding: 2px 7px;
+            border-radius: 4px;
+            border: 1px solid var(--border);
+            background: var(--bg-elevated);
+            color: var(--text-muted);
+        }
+
+        .badge.ok {
+            color: #86efac;
+            border-color: rgba(34, 197, 94, 0.4);
+            background: rgba(34, 197, 94, 0.12);
+        }
+
+        .badge.clip {
+            color: #fca5a5;
+            border-color: rgba(239, 68, 68, 0.5);
+            background: rgba(239, 68, 68, 0.16);
+        }
+
+        .stat-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+        }
+
+        .stat-box {
+            background: var(--bg-app);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 6px 8px;
+        }
+
+        .stat-label {
+            font-size: 10px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+        }
+
+        .stat-val {
+            font-family: var(--font-mono);
+            font-size: 14px;
+            font-weight: 600;
+            margin-top: 2px;
+        }
+
+        .stat-sub {
+            font-family: var(--font-mono);
+            font-size: 10px;
+            color: var(--text-muted);
+        }
+
+        .bar-track {
+            width: 100%;
+            height: 6px;
+            background: var(--bg-app);
+            border-radius: 3px;
+            overflow: hidden;
+            border: 1px solid var(--border);
+        }
+
+        .bar-fill {
+            height: 100%;
+            width: 0%;
+            transition: width 0.08s linear;
+        }
+
+        .intent-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .intent-pill {
+            font-family: var(--font-mono);
+            font-size: 15px;
+            font-weight: 700;
+            padding: 4px 12px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: var(--bg-app);
+        }
+
+        .intent-pill.REST { color: var(--accent); border-color: rgba(56, 189, 248, 0.4); }
+        .intent-pill.CLOSE { color: var(--ch1); border-color: rgba(245, 158, 11, 0.45); }
+        .intent-pill.OPEN { color: var(--ch2); border-color: rgba(20, 184, 166, 0.45); }
+
+        /* Console Panel */
+        .console-panel {
+            flex: 1;
+            min-height: 200px;
+        }
+
+        .console-log {
+            flex: 1;
+            padding: 8px 10px;
+            overflow-y: auto;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: #cbd5e1;
+            background: #070a0e;
+            white-space: pre-wrap;
+            word-break: break-all;
+            max-height: 220px;
+        }
+
+        .log-tx { color: #38bdf8; }
+        .log-sys { color: #86efac; }
+        .log-warn { color: #fde047; }
+
+        .console-input-row {
+            display: flex;
+            gap: 6px;
+            padding: 8px;
+            border-top: 1px solid var(--border);
+            background: var(--bg-panel);
+            border-radius: 0 0 8px 8px;
+        }
+
+        .console-input-row input {
+            flex: 1;
+            font-family: var(--font-mono);
+        }
+
+        .footer-bar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 6px 16px;
+            background: var(--bg-panel);
+            border-top: 1px solid var(--border);
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+    </style>
+</head>
+<body>
+    <header class="toolbar">
+        <div class="toolbar-group">
+            <div class="brand">
+                <div class="status-led" id="statusLed"></div>
+                <div>
+                    <h1>sEMG Scope &amp; Monitor</h1>
+                    <span id="connSubtitle">Chưa kết nối Serial</span>
+                </div>
+            </div>
+
+            <select id="baudSelect" title="Baud rate">
+                <option value="115200" selected>115200 baud</option>
+                <option value="921600">921600 baud</option>
+            </select>
+            <button id="btnConnect" class="primary" type="button">Kết nối Serial</button>
+            <a href="./index.html" style="text-decoration:none;"><button type="button">Mô hình 3D</button></a>
+        </div>
+
+        <div class="toolbar-group">
+            <span class="control-label">Nguồn:</span>
+            <div class="seg-group">
+                <button type="button" id="btnModeAdc" class="cmd-btn" data-cmd="MODE,ADC" disabled>ADC</button>
+                <button type="button" id="btnModeSim" class="cmd-btn" data-cmd="MODE,SIM" disabled>SIM</button>
+                <button type="button" class="cmd-btn" data-cmd="SIM,AUTO" disabled title="Giả lập tự động">AUTO</button>
+                <button type="button" class="cmd-btn" data-cmd="SIM,REST" disabled>REST</button>
+                <button type="button" class="cmd-btn" data-cmd="SIM,CLOSE" disabled>CLOSE</button>
+                <button type="button" class="cmd-btn" data-cmd="SIM,OPEN" disabled>OPEN</button>
+            </div>
+
+            <span class="control-label">Luồng:</span>
+            <div class="seg-group">
+                <button type="button" id="btnFmtRaw" class="cmd-btn" data-cmd="FMT,RAW" disabled title="1000 Hz hiện sóng gốc">RAW 1kHz</button>
+                <button type="button" id="btnFmtJson" class="cmd-btn" data-cmd="FMT,JSON" disabled title="20 Hz đầy đủ chỉ số">JSON 20Hz</button>
+                <button type="button" id="btnFmtCmd" class="cmd-btn" data-cmd="FMT,CMD" disabled title="20 Hz lệnh + RMS + Act">CMD 20Hz</button>
+            </div>
+        </div>
+
+        <div class="toolbar-group">
+            <select id="timebaseSelect" title="Khung thời gian (ở chế độ RAW 1kHz)">
+                <option value="500">0.5 s (500 mẫu)</option>
+                <option value="1000" selected>1.0 s (1000 mẫu)</option>
+                <option value="2000">2.0 s (2000 mẫu)</option>
+                <option value="5000">5.0 s (5000 mẫu)</option>
+            </select>
+
+            <select id="yscaleSelect" title="Thang biên độ trục dọc">
+                <option value="full">Full DC (0–3.3V / 0–4095)</option>
+                <option value="ac1000">AC Zoom (±1000 LSB)</option>
+                <option value="ac400">AC Zoom (±400 LSB)</option>
+                <option value="ac150" selected>AC Siêu nhạy (±150 LSB)</option>
+                <option value="ac80">AC Chi tiết (±80 LSB)</option>
+                <option value="auto">Tự co giãn (Auto Fit)</option>
+            </select>
+
+            <button type="button" id="btnSplitView" class="active">Tách 2 kênh</button>
+            <button type="button" id="btnPause">Tạm dừng</button>
+            <button type="button" id="btnClear">Xóa sóng</button>
+            <button type="button" id="btnExport">Xuất CSV</button>
+        </div>
+    </header>
+
+    <main class="workspace">
+        <section class="scope-column">
+            <div class="panel scope-panel">
+                <div class="panel-head">
+                    <span>Dao động ký 2 kênh (CH1 GPIO4 &amp; CH2 GPIO5)</span>
+                    <div class="scope-legend">
+                        <span class="legend-item" id="toggleCh1"><span class="swatch" style="background:var(--ch1);"></span>CH1 (Cơ gấp)</span>
+                        <span class="legend-item" id="toggleCh2"><span class="swatch" style="background:var(--ch2);"></span>CH2 (Cơ duỗi)</span>
+                        <span id="scopeRateLabel" style="color:var(--text-muted);">0 Hz</span>
+                    </div>
+                </div>
+                <div class="canvas-wrap">
+                    <canvas id="scopeCanvas"></canvas>
+                    <div class="cursor-readout" id="cursorReadout"></div>
+                </div>
+            </div>
+
+            <div class="panel rms-panel">
+                <div class="panel-head">
+                    <span>Đường bao RMS (Ngưỡng nghỉ hiệu chuẩn: 28 LSB)</span>
+                    <div class="scope-legend">
+                        <span style="color:var(--ch1);" id="rms1Header">RMS1: --</span>
+                        <span style="color:var(--ch2);" id="rms2Header">RMS2: --</span>
+                    </div>
+                </div>
+                <div class="canvas-wrap">
+                    <canvas id="rmsCanvas"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <aside class="sidebar">
+            <!-- CH1 Card -->
+            <div class="panel">
+                <div class="panel-head">
+                    <span class="ch1-color">Kênh 1 · GPIO4 (U3 INA333)</span>
+                    <span class="badge" id="ch1Badge">--</span>
+                </div>
+                <div class="metrics-body">
+                    <div class="stat-grid">
+                        <div class="stat-box">
+                            <div class="stat-label">Điện áp DC TB</div>
+                            <div class="stat-val" id="ch1Volt">-- V</div>
+                            <div class="stat-sub" id="ch1Lsb">-- LSB</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="stat-label">Đỉnh-Đỉnh (Vpp)</div>
+                            <div class="stat-val" id="ch1Vpp">-- mV</div>
+                            <div class="stat-sub" id="ch1PpLsb">-- LSB</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="stat-label">RMS (200ms)</div>
+                            <div class="stat-val ch1-color" id="ch1Rms">--</div>
+                            <div class="stat-sub" id="ch1MaxRms">Max: 0.0</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="stat-label">Mức kích hoạt</div>
+                            <div class="stat-val" id="ch1Act">--%</div>
+                            <div class="bar-track" style="margin-top:4px;"><div class="bar-fill" id="ch1ActBar" style="background:var(--ch1);"></div></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CH2 Card -->
+            <div class="panel">
+                <div class="panel-head">
+                    <span class="ch2-color">Kênh 2 · GPIO5 (U4 INA333)</span>
+                    <span class="badge" id="ch2Badge">--</span>
+                </div>
+                <div class="metrics-body">
+                    <div class="stat-grid">
+                        <div class="stat-box">
+                            <div class="stat-label">Điện áp DC TB</div>
+                            <div class="stat-val" id="ch2Volt">-- V</div>
+                            <div class="stat-sub" id="ch2Lsb">-- LSB</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="stat-label">Đỉnh-Đỉnh (Vpp)</div>
+                            <div class="stat-val" id="ch2Vpp">-- mV</div>
+                            <div class="stat-sub" id="ch2PpLsb">-- LSB</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="stat-label">RMS (200ms)</div>
+                            <div class="stat-val ch2-color" id="ch2Rms">--</div>
+                            <div class="stat-sub" id="ch2MaxRms">Max: 0.0</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="stat-label">Mức kích hoạt</div>
+                            <div class="stat-val" id="ch2Act">--%</div>
+                            <div class="bar-track" style="margin-top:4px;"><div class="bar-fill" id="ch2ActBar" style="background:var(--ch2);"></div></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TinyML & MCU Diagnostics -->
+            <div class="panel">
+                <div class="panel-head">
+                    <span>TinyML &amp; Hệ thống MCU</span>
+                    <span class="badge" id="fwModeBadge">--</span>
+                </div>
+                <div class="metrics-body">
+                    <div class="intent-row">
+                        <span class="intent-pill REST" id="intentPill">---</span>
+                        <div style="text-align:right; font-family:var(--font-mono);">
+                            <div id="confText">Conf: --%</div>
+                            <div id="latText" style="color:var(--text-muted); font-size:11px;">Lat: -- us</div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="ch-header" style="font-size:11px; color:var(--text-muted); margin-bottom:4px;">
+                            <span>Vị trí bàn tay (0% Mở - 100% Nắm)</span>
+                            <span id="posText" style="font-family:var(--font-mono); color:var(--text-primary);">0.0%</span>
+                        </div>
+                        <div class="bar-track"><div class="bar-fill" id="posBar" style="background:var(--accent);"></div></div>
+                    </div>
+                    <div class="stat-grid">
+                        <div class="stat-box">
+                            <div class="stat-label">Free Heap</div>
+                            <div class="stat-val" id="heapText">--</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="stat-label">Mẫu / Drop</div>
+                            <div class="stat-val" id="dropText">--</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Serial Log & Terminal -->
+            <div class="panel console-panel">
+                <div class="panel-head">
+                    <span>UART Log &amp; Lệnh trực tiếp</span>
+                    <div style="display:flex; gap:6px;">
+                        <button type="button" class="cmd-btn" data-cmd="HELP" disabled style="padding:2px 6px; font-size:10px;">HELP</button>
+                        <button type="button" id="btnClearLog" style="padding:2px 6px; font-size:10px;">Xóa log</button>
+                    </div>
+                </div>
+                <div class="console-log" id="consoleLog"></div>
+                <div class="console-input-row">
+                    <input type="text" id="cmdInput" placeholder="Nhập lệnh UART (vd: MODE,ADC hoặc FMT,RAW)..." disabled>
+                    <button type="button" id="btnSendCmd" disabled>Gửi</button>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <footer class="footer-bar">
+        <span id="footerStats">Đã nhận: 0 dòng | Bộ đệm sóng: 0 mẫu | VREF lý tưởng = 1.65V (2048 LSB)</span>
+        <span>Hỗ trợ Web Serial API trên Chrome / Edge (chạy qua localhost)</span>
+    </footer>
+
+    <script src="./tinyml_ch2_web.js"></script>
+    <script>
+        (() => {
+            const ADC_MAX = 4095;
+            const VREF_VOLT = 3.3;
+            const MAX_HISTORY = 5000;
+            const MAX_RMS_HISTORY = 240;
+
+            const state = {
+                port: null,
+                reader: null,
+                keepReading: false,
+                paused: false,
+                splitView: true,
+                showCh1: true,
+                showCh2: true,
+                streamMode: 'UNKNOWN',
+                desiredStreamMode: 'RAW',
+                lastAutoSyncMs: 0,
+                sourceMode: 'UNKNOWN',
+                timebase: 1000,
+                yscale: 'ac150',
+                ch1Samples: [],
+                ch2Samples: [],
+                timestamps: [],
+                rms1History: [],
+                rms2History: [],
+                rms1Peak: 0,
+                rms2Peak: 0,
+                latestRms1: 0,
+                latestRms2: 0,
+                latestAct1: 0,
+                latestAct2: 0,
+                lineCount: 0,
+                sampleCountWindow: 0,
+                rawStrideCounter: 0,
+                lastRateCheck: performance.now(),
+                sampleRateHz: 0,
+                cursorX: null
+            };
+
+            // DOM refs
+            const el = (id) => document.getElementById(id);
+            const statusLed = el('statusLed');
+            const connSubtitle = el('connSubtitle');
+            const baudSelect = el('baudSelect');
+            const btnConnect = el('btnConnect');
+            const cmdButtons = document.querySelectorAll('.cmd-btn');
+            const btnModeAdc = el('btnModeAdc');
+            const btnModeSim = el('btnModeSim');
+            const btnFmtRaw = el('btnFmtRaw');
+            const btnFmtJson = el('btnFmtJson');
+            const btnFmtCmd = el('btnFmtCmd');
+            const timebaseSelect = el('timebaseSelect');
+            const yscaleSelect = el('yscaleSelect');
+            const btnSplitView = el('btnSplitView');
+            const btnPause = el('btnPause');
+            const btnClear = el('btnClear');
+            const btnExport = el('btnExport');
+            const toggleCh1 = el('toggleCh1');
+            const toggleCh2 = el('toggleCh2');
+            const scopeRateLabel = el('scopeRateLabel');
+            const scopeCanvas = el('scopeCanvas');
+            const rmsCanvas = el('rmsCanvas');
+            const cursorReadout = el('cursorReadout');
+            const consoleLog = el('consoleLog');
+            const cmdInput = el('cmdInput');
+            const btnSendCmd = el('btnSendCmd');
+            const btnClearLog = el('btnClearLog');
+            const footerStats = el('footerStats');
+
+            function appendLog(text, cls = '') {
+                const line = document.createElement('div');
+                if (cls) line.className = cls;
+                line.textContent = text;
+                consoleLog.appendChild(line);
+                while (consoleLog.childElementCount > 180) {
+                    consoleLog.removeChild(consoleLog.firstChild);
+                }
+                consoleLog.scrollTop = consoleLog.scrollHeight;
+            }
+
+            function setConnectedUI(connected) {
+                statusLed.classList.toggle('connected', connected);
+                btnConnect.textContent = connected ? 'Ngắt kết nối' : 'Kết nối Serial';
+                btnConnect.classList.toggle('primary', !connected);
+                btnConnect.classList.toggle('danger', connected);
+                cmdButtons.forEach((b) => { b.disabled = !connected; });
+                cmdInput.disabled = !connected;
+                btnSendCmd.disabled = !connected;
+                baudSelect.disabled = connected;
+                if (!connected) {
+                    connSubtitle.textContent = 'Chưa kết nối Serial';
+                }
+            }
+
+            async function sendCommand(cmd) {
+                if (!state.port || !state.port.writable) return;
+                const clean = cmd.trim();
+                if (!clean) return;
+                try {
+                    const writer = state.port.writable.getWriter();
+                    await writer.write(new TextEncoder().encode(clean + '\n'));
+                    writer.releaseLock();
+                    appendLog(`>> ${clean}`, 'log-tx');
+                } catch (err) {
+                    appendLog(`Lỗi gửi lệnh: ${err.message}`, 'log-warn');
+                }
+            }
+
+            async function connectSerial() {
+                if (!('serial' in navigator)) {
+                    appendLog('Trình duyệt không hỗ trợ Web Serial API. Mở bằng Chrome hoặc Edge qua localhost.', 'log-warn');
+                    return;
+                }
+                try {
+                    state.port = await navigator.serial.requestPort();
+                    const baudRate = parseInt(baudSelect.value, 10) || 115200;
+                    await state.port.open({ baudRate });
+                    state.keepReading = true;
+                    setConnectedUI(true);
+                    connSubtitle.textContent = `Đang mở Serial @ ${baudRate} baud`;
+                    appendLog(`Đã kết nối Serial (${baudRate} baud). Tự động bật FMT,${state.desiredStreamMode}...`, 'log-sys');
+                    readLoop();
+                    // Wait briefly in case ESP32 resets on port open, then request desired stream mode
+                    setTimeout(() => {
+                        if (state.port && state.keepReading) {
+                            state.lastAutoSyncMs = performance.now();
+                            sendCommand(`FMT,${state.desiredStreamMode}`);
+                        }
+                    }, 350);
+                } catch (err) {
+                    state.port = null;
+                    setConnectedUI(false);
+                    if (err && err.name !== 'NotFoundError') {
+                        appendLog(`Không mở được cổng Serial: ${err.message}`, 'log-warn');
+                    }
+                }
+            }
+
+            async function disconnectSerial() {
+                state.keepReading = false;
+                try {
+                    if (state.reader) {
+                        await state.reader.cancel();
+                        state.reader = null;
+                    }
+                    if (state.port) {
+                        await state.port.close();
+                        state.port = null;
+                    }
+                } catch (_) {}
+                setConnectedUI(false);
+                appendLog('Đã ngắt kết nối Serial.', 'log-warn');
+            }
+
+            async function readLoop() {
+                const decoder = new TextDecoderStream();
+                const inputDone = state.port.readable.pipeTo(decoder.writable);
+                state.reader = decoder.readable.getReader();
+                let buf = '';
+
+                try {
+                    while (state.keepReading) {
+                        const { value, done } = await state.reader.read();
+                        if (done) break;
+                        if (value) {
+                            buf += value;
+                            const lines = buf.split(/\r?\n/);
+                            buf = lines.pop() || '';
+                            for (const rawLine of lines) {
+                                handleLine(rawLine.trim());
+                            }
+                        }
+                    }
+                } catch (err) {
+                    if (state.keepReading) {
+                        appendLog(`Mất kết nối Serial: ${err.message}`, 'log-warn');
+                    }
+                } finally {
+                    try { state.reader.releaseLock(); } catch (_) {}
+                    await inputDone.catch(() => {});
+                    if (state.port) await disconnectSerial();
+                }
+            }
+
+            function pushSample(ch1, ch2, ts) {
+                if (state.paused) return;
+                state.ch1Samples.push(ch1);
+                state.ch2Samples.push(ch2);
+                state.timestamps.push(ts);
+                if (state.ch1Samples.length > MAX_HISTORY) {
+                    state.ch1Samples.shift();
+                    state.ch2Samples.shift();
+                    state.timestamps.shift();
+                }
+                state.sampleCountWindow++;
+            }
+
+            function pushRms(rms1, rms2) {
+                if (state.paused) return;
+                state.latestRms1 = rms1;
+                state.latestRms2 = rms2;
+                if (rms1 > state.rms1Peak) state.rms1Peak = rms1;
+                if (rms2 > state.rms2Peak) state.rms2Peak = rms2;
+                state.rms1History.push(rms1);
+                state.rms2History.push(rms2);
+                if (state.rms1History.length > MAX_RMS_HISTORY) state.rms1History.shift();
+                if (state.rms2History.length > MAX_RMS_HISTORY) state.rms2History.shift();
+            }
+
+            function computeWindowStats(samples, count = 200) {
+                const n = Math.min(samples.length, count);
+                if (n === 0) return null;
+                const start = samples.length - n;
+                let sum = 0;
+                let min = Infinity;
+                let max = -Infinity;
+                for (let i = start; i < samples.length; i++) {
+                    const v = samples[i];
+                    sum += v;
+                    if (v < min) min = v;
+                    if (v > max) max = v;
+                }
+                const mean = sum / n;
+                let sq = 0;
+                for (let i = start; i < samples.length; i++) {
+                    const d = samples[i] - mean;
+                    sq += d * d;
+                }
+                const rms = Math.sqrt(sq / n);
+                return { mean, min, max, pp: max - min, rms };
+            }
+
+            function updateModeHighlight(fmt) {
+                state.streamMode = fmt;
+                btnFmtRaw.classList.toggle('active', fmt === 'RAW');
+                btnFmtJson.classList.toggle('active', fmt === 'JSON');
+                btnFmtCmd.classList.toggle('active', fmt === 'CMD');
+            }
+
+            function handleLine(line) {
+                if (!line) return;
+                state.lineCount++;
+
+                // 1. 1000 Hz Batched Raw Stream: RAWB,<ts>,<HEX>
+                if (line.startsWith('RAWB,')) {
+                    if (state.streamMode !== 'RAW') updateModeHighlight('RAW');
+                    const p1 = line.indexOf(',', 5);
+                    if (p1 === -1) return;
+                    const baseTs = parseInt(line.slice(5, p1), 10) || 0;
+                    const hex = line.slice(p1 + 1);
+                    const batchLen = Math.floor(hex.length / 6);
+                    for (let i = 0; i < batchLen; i++) {
+                        const off = i * 6;
+                        const c1 = parseInt(hex.slice(off, off + 3), 16);
+                        const c2 = parseInt(hex.slice(off + 3, off + 6), 16);
+                        if (Number.isFinite(c1) && Number.isFinite(c2)) {
+                            pushSample(c1, c2, baseTs + i);
+                        }
+                    }
+                    // Derive live 200ms RMS, activation, and exact TinyML decision in RAW 1kHz mode
+                    if (batchLen > 0 && !state.paused) {
+                        const s1 = computeWindowStats(state.ch1Samples, 200);
+                        const s2 = computeWindowStats(state.ch2Samples, 200);
+                        const mdl = window.TINYML_CH2_MODEL;
+                        const restRms = mdl ? mdl.restRms : 28.1;
+                        const maxRms1 = mdl ? mdl.maxRms1 : 82.6;
+                        const maxRms2 = mdl ? mdl.maxRms2 : 52.1;
+                        if (s1 && s2) {
+                            pushRms(s1.rms, s2.rms);
+                            const act1Frac = Math.min(1, Math.max(0, (s1.rms - restRms) / Math.max(10, maxRms1 - restRms)));
+                            const act2Frac = Math.min(1, Math.max(0, (s2.rms - restRms) / Math.max(10, maxRms2 - restRms)));
+                            state.latestAct1 = Math.round(act1Frac * 100);
+                            state.latestAct2 = Math.round(act2Frac * 100);
+                            state.rawStrideCounter += batchLen;
+                            if (mdl && state.ch2Samples.length >= 200 && state.rawStrideCounter >= 50) {
+                                state.rawStrideCounter = 0;
+                                const win200 = state.ch2Samples.slice(state.ch2Samples.length - 200);
+                                const res = mdl.step(win200, act1Frac, act2Frac);
+                                el('fwModeBadge').textContent = 'RAW 1kHz · CH2 TinyML';
+                                updateTinyMLUI(res.intent, res.conf, res.pos, res.latUs);
+                            }
+                        }
+                    }
+                    return;
+                }
+
+                // 2. JSON Telemetry Stream (20 Hz)
+                if (line.startsWith('{')) {
+                    try {
+                        const d = JSON.parse(line);
+                        if (d.type === 'telemetry') {
+                            if (state.streamMode !== 'JSON') updateModeHighlight('JSON');
+                            if (Number.isFinite(d.ch1) && Number.isFinite(d.ch2)) {
+                                pushSample(d.ch1, d.ch2, d.ts || 0);
+                            }
+                            if (Number.isFinite(d.rms1) && Number.isFinite(d.rms2)) {
+                                pushRms(d.rms1, d.rms2);
+                                state.latestAct1 = Math.min(100, Math.max(0, Math.round(((d.rms1 - 28.1) / (82.6 - 28.1)) * 100)));
+                                state.latestAct2 = Math.min(100, Math.max(0, Math.round(((d.rms2 - 28.1) / (52.1 - 28.1)) * 100)));
+                            }
+                            updateTinyMLUI(d.intent, d.conf, d.pos, d.lat_us);
+                        }
+                    } catch (_) {}
+                    return;
+                }
+
+                // 3. CMD Telemetry Stream (20 Hz)
+                if (line.startsWith('CMD,')) {
+                    if (state.streamMode !== 'CMD') updateModeHighlight('CMD');
+                    // Auto-resync if ESP32 rebooted back to default CMD while user wants RAW/JSON
+                    if (state.desiredStreamMode !== 'CMD') {
+                        const now = performance.now();
+                        if (now - state.lastAutoSyncMs > 1200) {
+                            state.lastAutoSyncMs = now;
+                            sendCommand(`FMT,${state.desiredStreamMode}`);
+                        }
+                    }
+                    const parts = line.split(',');
+                    if (parts.length >= 9) {
+                        const intent = parts[1].trim().toUpperCase();
+                        const conf = parseFloat(parts[2]);
+                        const pos = parseFloat(parts[3]);
+                        const act1 = parseFloat(parts[4]);
+                        const act2 = parseFloat(parts[5]);
+                        const rms1 = parseFloat(parts[6]);
+                        const rms2 = parseFloat(parts[7]);
+                        if (Number.isFinite(act1)) state.latestAct1 = Math.round(act1 * 100);
+                        if (Number.isFinite(act2)) state.latestAct2 = Math.round(act2 * 100);
+                        if (Number.isFinite(rms1) && Number.isFinite(rms2)) {
+                            pushRms(rms1, rms2);
+                        }
+                        updateTinyMLUI(intent, conf, pos, null);
+                    }
+                    return;
+                }
+
+                // 4. ESP_LOG messages & Diagnostics
+                if (line.includes('[Diagnostics]')) {
+                    const mMode = line.match(/Mode:\s*(SIM|ADC)\s*\(([^)]+)\)/);
+                    const mHeap = line.match(/Free Heap:\s*(\d+)/);
+                    const mAcq = line.match(/Total Acquired:\s*(\d+)/);
+                    const mDrop = line.match(/Dropped:\s*(\d+)/);
+                    if (mMode) {
+                        state.sourceMode = mMode[1];
+                        el('fwModeBadge').textContent = `${mMode[1]} · ${mMode[2]}`;
+                        btnModeAdc.classList.toggle('active', mMode[1] === 'ADC');
+                        btnModeSim.classList.toggle('active', mMode[1] === 'SIM');
+                    }
+                    if (mHeap) el('heapText').textContent = `${Math.round(Number(mHeap[1]) / 1024)} KB`;
+                    if (mAcq && mDrop) el('dropText').textContent = `${mAcq[1]} / ${mDrop[1]}`;
+                } else if (line.includes('System operational!')) {
+                    // ESP32 just finished booting after Reset -> re-apply desired format automatically
+                    if (state.desiredStreamMode !== 'CMD') {
+                        state.lastAutoSyncMs = performance.now();
+                        setTimeout(() => {
+                            if (state.port && state.keepReading) {
+                                sendCommand(`FMT,${state.desiredStreamMode}`);
+                            }
+                        }, 150);
+                    }
+                } else if (line.includes('switched to ADC')) {
+                    state.sourceMode = 'ADC';
+                    btnModeAdc.classList.add('active');
+                    btnModeSim.classList.remove('active');
+                    el('fwModeBadge').textContent = 'ADC · GPIO4/5';
+                } else if (line.includes('switched to SIM') || line.includes('SIM waveform')) {
+                    state.sourceMode = 'SIM';
+                    btnModeSim.classList.add('active');
+                    btnModeAdc.classList.remove('active');
+                    el('fwModeBadge').textContent = 'SIM';
+                }
+
+                appendLog(line, line.startsWith('W ') ? 'log-warn' : '');
+            }
+
+            function updateTinyMLUI(intent, conf, pos, latUs) {
+                const pill = el('intentPill');
+                if (intent) {
+                    pill.textContent = intent;
+                    pill.className = `intent-pill ${intent}`;
+                }
+                if (Number.isFinite(conf)) {
+                    el('confText').textContent = `Conf: ${Math.round(conf * 100)}%`;
+                }
+                if (Number.isFinite(pos)) {
+                    el('posText').textContent = `${pos.toFixed(1)}%`;
+                    el('posBar').style.width = `${Math.min(100, Math.max(0, pos))}%`;
+                }
+                if (latUs !== null && Number.isFinite(latUs)) {
+                    el('latText').textContent = `Lat: ${latUs} us`;
+                }
+            }
+
+            function updateChannelCard(prefix, samples, rmsVal, peakRms, actPct) {
+                const stats = computeWindowStats(samples, Math.min(samples.length, 200));
+                const badge = el(`${prefix}Badge`);
+                if (stats) {
+                    const meanV = (stats.mean / ADC_MAX) * VREF_VOLT;
+                    const vppMv = (stats.pp / ADC_MAX) * VREF_VOLT * 1000;
+                    el(`${prefix}Volt`).textContent = `${meanV.toFixed(3)} V`;
+                    el(`${prefix}Lsb`).textContent = `TB: ${stats.mean.toFixed(0)} LSB (${stats.min}–${stats.max})`;
+                    el(`${prefix}Vpp`).textContent = `${vppMv.toFixed(0)} mV`;
+                    el(`${prefix}PpLsb`).textContent = `${stats.pp.toFixed(0)} LSB`;
+
+                    const clipping = stats.min <= 5 || stats.max >= 4090;
+                    badge.textContent = clipping ? 'BÃO HÒA (CLIP)' : 'BÌNH THƯỜNG';
+                    badge.className = `badge ${clipping ? 'clip' : 'ok'}`;
+                } else {
+                    badge.textContent = state.streamMode === 'CMD' ? 'CHẾ ĐỘ CMD' : '--';
+                    badge.className = 'badge';
+                }
+
+                el(`${prefix}Rms`).textContent = `${rmsVal.toFixed(1)} LSB`;
+                el(`${prefix}MaxRms`).textContent = `Max: ${peakRms.toFixed(1)}`;
+                el(`${prefix}Act`).textContent = `${actPct}%`;
+                el(`${prefix}ActBar`).style.width = `${actPct}%`;
+            }
+
+            function syncCanvasResolution(canvas) {
+                const rect = canvas.getBoundingClientRect();
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                const w = Math.max(100, Math.floor(rect.width * dpr));
+                const h = Math.max(80, Math.floor(rect.height * dpr));
+                if (canvas.width !== w || canvas.height !== h) {
+                    canvas.width = w;
+                    canvas.height = h;
+                }
+                return { ctx: canvas.getContext('2d'), w, h, dpr };
+            }
+
+            function computeChannelBounds(slice, mode) {
+                if (mode === 'full') return { min: 0, max: ADC_MAX };
+                let sum = 0;
+                let sMin = Infinity;
+                let sMax = -Infinity;
+                for (let i = 0; i < slice.length; i++) {
+                    const v = slice[i];
+                    sum += v;
+                    if (v < sMin) sMin = v;
+                    if (v > sMax) sMax = v;
+                }
+                const mean = slice.length > 0 ? sum / slice.length : 2048;
+                if (mode === 'ac1000') return { min: mean - 1000, max: mean + 1000 };
+                if (mode === 'ac400') return { min: mean - 400, max: mean + 400 };
+                if (mode === 'ac150') return { min: mean - 150, max: mean + 150 };
+                if (mode === 'ac80') return { min: mean - 80, max: mean + 80 };
+                const half = Math.max(40, ((sMax - sMin) * 0.65));
+                return { min: mean - half, max: mean + half };
+            }
+
+            function drawTrace(ctx, samples, bounds, x0, y0, width, height, color) {
+                if (samples.length < 2) return;
+                const span = Math.max(1, bounds.max - bounds.min);
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(x0, y0, width, height);
+                ctx.clip();
+
+                ctx.beginPath();
+                const stepX = width / Math.max(1, samples.length - 1);
+                for (let i = 0; i < samples.length; i++) {
+                    const x = x0 + i * stepX;
+                    const norm = (samples[i] - bounds.min) / span;
+                    const y = y0 + height - norm * height;
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1.75;
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            function drawGrid(ctx, x0, y0, width, height, bounds, dpr, labelText) {
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+                ctx.lineWidth = 1;
+                for (let i = 1; i < 10; i++) {
+                    const gx = Math.round(x0 + (width * i) / 10) + 0.5;
+                    ctx.beginPath();
+                    ctx.moveTo(gx, y0);
+                    ctx.lineTo(gx, y0 + height);
+                    ctx.stroke();
+                }
+                for (let j = 1; j < 4; j++) {
+                    const gy = Math.round(y0 + (height * j) / 4) + 0.5;
+                    ctx.beginPath();
+                    ctx.moveTo(x0, gy);
+                    ctx.lineTo(x0 + width, gy);
+                    ctx.stroke();
+                }
+
+                // Draw 1.65V (2048 LSB) VREF reference line if inside bounds
+                if (2048 >= bounds.min && 2048 <= bounds.max) {
+                    const yRef = Math.round(y0 + height - ((2048 - bounds.min) / (bounds.max - bounds.min)) * height) + 0.5;
+                    ctx.strokeStyle = 'rgba(56, 189, 248, 0.32)';
+                    ctx.setLineDash([4 * dpr, 4 * dpr]);
+                    ctx.beginPath();
+                    ctx.moveTo(x0, yRef);
+                    ctx.lineTo(x0 + width, yRef);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+
+                ctx.fillStyle = '#8b949e';
+                ctx.font = `${10 * dpr}px Consolas, monospace`;
+                const vMax = ((bounds.max / ADC_MAX) * VREF_VOLT).toFixed(2);
+                const vMin = ((bounds.min / ADC_MAX) * VREF_VOLT).toFixed(2);
+                ctx.fillText(`${vMax}V (${Math.round(bounds.max)})`, x0 + 6 * dpr, y0 + 13 * dpr);
+                ctx.fillText(`${vMin}V (${Math.round(bounds.min)})`, x0 + 6 * dpr, y0 + height - 5 * dpr);
+                if (labelText) {
+                    ctx.fillText(labelText, x0 + width - 92 * dpr, y0 + 13 * dpr);
+                }
+            }
+
+            function renderScope() {
+                const { ctx, w, h, dpr } = syncCanvasResolution(scopeCanvas);
+                ctx.clearRect(0, 0, w, h);
+
+                const n = Math.min(state.ch1Samples.length, state.timebase);
+                const s1 = state.ch1Samples.slice(state.ch1Samples.length - n);
+                const s2 = state.ch2Samples.slice(state.ch2Samples.length - n);
+
+                if (state.splitView) {
+                    const gap = 8 * dpr;
+                    const halfH = (h - gap) / 2;
+                    const b1 = computeChannelBounds(s1, state.yscale);
+                    const b2 = computeChannelBounds(s2, state.yscale);
+
+                    drawGrid(ctx, 0, 0, w, halfH, b1, dpr, 'CH1 GPIO4');
+                    if (state.showCh1) drawTrace(ctx, s1, b1, 0, 0, w, halfH, '#f59e0b');
+
+                    ctx.fillStyle = '#1f2a37';
+                    ctx.fillRect(0, halfH, w, gap);
+
+                    drawGrid(ctx, 0, halfH + gap, w, halfH, b2, dpr, 'CH2 GPIO5');
+                    if (state.showCh2) drawTrace(ctx, s2, b2, 0, halfH + gap, w, halfH, '#14b8a6');
+                } else {
+                    const combined = state.showCh1 && state.showCh2 ? s1.concat(s2) : (state.showCh1 ? s1 : s2);
+                    const bounds = computeChannelBounds(combined, state.yscale);
+                    drawGrid(ctx, 0, 0, w, h, bounds, dpr, 'CH1 + CH2');
+                    if (state.showCh1) drawTrace(ctx, s1, bounds, 0, 0, w, h, '#f59e0b');
+                    if (state.showCh2) drawTrace(ctx, s2, bounds, 0, 0, w, h, '#14b8a6');
+                }
+
+                // Crosshair hover readout
+                if (state.cursorX !== null && n > 1) {
+                    const cx = Math.max(0, Math.min(w, state.cursorX * dpr));
+                    const idx = Math.min(n - 1, Math.max(0, Math.round((cx / w) * (n - 1))));
+                    ctx.strokeStyle = 'rgba(230, 237, 243, 0.35)';
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(cx, 0);
+                    ctx.lineTo(cx, h);
+                    ctx.stroke();
+
+                    const v1 = s1[idx];
+                    const v2 = s2[idx];
+                    const mv1 = ((v1 / ADC_MAX) * VREF_VOLT).toFixed(3);
+                    const mv2 = ((v2 / ADC_MAX) * VREF_VOLT).toFixed(3);
+                    cursorReadout.style.display = 'block';
+                    cursorReadout.textContent = `CH1: ${v1} (${mv1}V) | CH2: ${v2} (${mv2}V)`;
+                } else {
+                    cursorReadout.style.display = 'none';
+                }
+            }
+
+            function renderRmsChart() {
+                const { ctx, w, h, dpr } = syncCanvasResolution(rmsCanvas);
+                ctx.clearRect(0, 0, w, h);
+
+                const mdl = window.TINYML_CH2_MODEL;
+                const restRef = mdl ? mdl.restRms : 28.1;
+                const maxRms = Math.max(80, Math.ceil(Math.max(state.rms1Peak, state.rms2Peak, restRef * 2) / 20) * 20);
+                const yThresh = Math.round(h - (restRef / maxRms) * (h - 10 * dpr) - 5 * dpr) + 0.5;
+                ctx.strokeStyle = 'rgba(239, 68, 68, 0.45)';
+                ctx.setLineDash([4 * dpr, 4 * dpr]);
+                ctx.beginPath();
+                ctx.moveTo(0, yThresh);
+                ctx.lineTo(w, yThresh);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                const drawSeries = (arr, color) => {
+                    if (arr.length < 2) return;
+                    const stepX = w / (MAX_RMS_HISTORY - 1);
+                    ctx.beginPath();
+                    for (let i = 0; i < arr.length; i++) {
+                        const x = i * stepX;
+                        const y = h - Math.min(1, arr[i] / maxRms) * (h - 10 * dpr) - 5 * dpr;
+                        if (i === 0) ctx.moveTo(x, y);
+                        else ctx.lineTo(x, y);
+                    }
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                };
+
+                if (state.showCh1) drawSeries(state.rms1History, '#f59e0b');
+                if (state.showCh2) drawSeries(state.rms2History, '#14b8a6');
+
+                ctx.fillStyle = '#8b949e';
+                ctx.font = `${10 * dpr}px Consolas, monospace`;
+                ctx.fillText(`0..${maxRms} LSB`, 6 * dpr, 13 * dpr);
+                el('rms1Header').textContent = `RMS1: ${state.latestRms1.toFixed(1)}`;
+                el('rms2Header').textContent = `RMS2: ${state.latestRms2.toFixed(1)}`;
+            }
+
+            function exportCsv() {
+                if (state.ch1Samples.length === 0) {
+                    appendLog('Chưa có mẫu ADC để xuất CSV (hãy dùng RAW 1kHz hoặc JSON 20Hz).', 'log-warn');
+                    return;
+                }
+                const rows = ['ts_ms,ch1_lsb,ch2_lsb,ch1_volt,ch2_volt'];
+                for (let i = 0; i < state.ch1Samples.length; i++) {
+                    const c1 = state.ch1Samples[i];
+                    const c2 = state.ch2Samples[i];
+                    const v1 = ((c1 / ADC_MAX) * VREF_VOLT).toFixed(4);
+                    const v2 = ((c2 / ADC_MAX) * VREF_VOLT).toFixed(4);
+                    rows.push(`${state.timestamps[i]},${c1},${c2},${v1},${v2}`);
+                }
+                const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `semg_capture_${Date.now()}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
+            }
+
+            // Events
+            btnConnect.addEventListener('click', () => {
+                if (state.port) disconnectSerial();
+                else connectSerial();
+            });
+
+            cmdButtons.forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const cmd = btn.dataset.cmd;
+                    if (cmd === 'FMT,RAW') state.desiredStreamMode = 'RAW';
+                    else if (cmd === 'FMT,JSON') state.desiredStreamMode = 'JSON';
+                    else if (cmd === 'FMT,CMD') state.desiredStreamMode = 'CMD';
+                    sendCommand(cmd);
+                });
+            });
+
+            timebaseSelect.addEventListener('change', () => {
+                state.timebase = parseInt(timebaseSelect.value, 10) || 1000;
+            });
+
+            yscaleSelect.addEventListener('change', () => {
+                state.yscale = yscaleSelect.value;
+            });
+
+            btnSplitView.addEventListener('click', () => {
+                state.splitView = !state.splitView;
+                btnSplitView.classList.toggle('active', state.splitView);
+            });
+
+            btnPause.addEventListener('click', () => {
+                state.paused = !state.paused;
+                btnPause.textContent = state.paused ? 'Tiếp tục' : 'Tạm dừng';
+                btnPause.classList.toggle('paused', state.paused);
+            });
+
+            btnClear.addEventListener('click', () => {
+                state.ch1Samples = [];
+                state.ch2Samples = [];
+                state.timestamps = [];
+                state.rms1History = [];
+                state.rms2History = [];
+                state.rms1Peak = 0;
+                state.rms2Peak = 0;
+            });
+
+            btnExport.addEventListener('click', exportCsv);
+
+            toggleCh1.addEventListener('click', () => {
+                state.showCh1 = !state.showCh1;
+                toggleCh1.classList.toggle('muted', !state.showCh1);
+            });
+
+            toggleCh2.addEventListener('click', () => {
+                state.showCh2 = !state.showCh2;
+                toggleCh2.classList.toggle('muted', !state.showCh2);
+            });
+
+            scopeCanvas.addEventListener('mousemove', (e) => {
+                const rect = scopeCanvas.getBoundingClientRect();
+                state.cursorX = e.clientX - rect.left;
+            });
+
+            scopeCanvas.addEventListener('mouseleave', () => {
+                state.cursorX = null;
+            });
+
+            btnClearLog.addEventListener('click', () => {
+                consoleLog.innerHTML = '';
+            });
+
+            btnSendCmd.addEventListener('click', () => {
+                sendCommand(cmdInput.value);
+                cmdInput.value = '';
+            });
+
+            cmdInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    sendCommand(cmdInput.value);
+                    cmdInput.value = '';
+                }
+            });
+
+            // Periodic UI & sample rate update (~10 Hz) + 60fps canvas render
+            setInterval(() => {
+                const now = performance.now();
+                const dt = (now - state.lastRateCheck) / 1000;
+                if (dt >= 0.5) {
+                    state.sampleRateHz = Math.round(state.sampleCountWindow / dt);
+                    state.sampleCountWindow = 0;
+                    state.lastRateCheck = now;
+                    scopeRateLabel.textContent = `${state.sampleRateHz} Hz`;
+                }
+                updateChannelCard('ch1', state.ch1Samples, state.latestRms1, state.rms1Peak, state.latestAct1);
+                updateChannelCard('ch2', state.ch2Samples, state.latestRms2, state.rms2Peak, state.latestAct2);
+                footerStats.textContent = `Đã nhận: ${state.lineCount} dòng | Bộ đệm sóng: ${state.ch1Samples.length} mẫu | VREF lý tưởng = 1.65V (2048 LSB)`;
+            }, 150);
+
+            function animationLoop() {
+                renderScope();
+                renderRmsChart();
+                requestAnimationFrame(animationLoop);
+            }
+            requestAnimationFrame(animationLoop);
+        })();
+    </script>
+</body>
+</html>
