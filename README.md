@@ -8,17 +8,20 @@ Dual-channel surface Electromyography (sEMG) acquisition hardware, on-device Tin
 
 The system reads forearm muscle biopotentials from two antagonistic muscle groups, amplifies and band-limits the signals on a custom 2-layer Analog Front-End (AFE) PCB, executes real-time digital signal processing and TinyML inference on an **ESP32-S3-WROOM-1-N8R8** (ESP-IDF v5.5, FreeRTOS), and streams classification decisions or raw 1 kHz waveforms over USB-UART to a browser-based 3D prosthetic hand and oscilloscope.
 
-Supported hand states:
-- `REST` (0): Relaxed hand / baseline muscle tone
-- `CLOSE` (1): Fist / flexion (Flexor muscles, CH1 on `GPIO4`)
-- `OPEN` (2): Extended palm / extension (Extensor muscles, CH2 on `GPIO5`)
+Supported hand states:<br>
+\- `REST` (0): Relaxed hand / baseline muscle tone<br>
+\- `CLOSE` (1): Fist / flexion (Flexor muscles, CH1 on `GPIO4`)<br>
+\- `OPEN` (2): Extended palm / extension (Extensor muscles, CH2 on `GPIO5`)
 
 ### Project Description & Design Notes
 
-- **Antagonistic Dual-Channel Sensing:** Instead of relying on a single amplitude threshold, the hardware measures both the anterior forearm flexor (`CH1`) and posterior extensor (`CH2`) relative to an electrically neutral elbow bone reference (Olecranon). This separates flexion (`CLOSE`) and extension (`OPEN`) intents directly at the physiological source.
-- **Single-Supply AFE & Hardware Calibration:** Powered from a single `3.3V` rail, the AFE establishes a `1.65V` mid-rail virtual ground (`VREF`) so bipolar sEMG swings fit the ESP32-S3 `ADC_ATTEN_DB_12` range (`0 - 3.3V`). Stage 1 (`INA333`) keeps gain moderate (`13.2x`) to avoid saturation from Ag/AgCl electrode half-cell DC offsets, followed by a 2nd-order Sallen-Key HPF (`20.24 Hz`), secondary AC gain (`22.28x`, `~294x` total), a 2nd-order LPF (`441.3 Hz`), `BAT54S` ADC protection clamps, and an `ADUM1201` digital isolator on the UART header for safe USB connection.
-- **Dual-Core Real-Time Processing & Anti-Chatter Pipeline:** Core 0 handles deterministic `1000 Hz` ADC sampling and UART command I/O, while Core 1 runs DC baseline tracking, `50 Hz` mains notch filtering, Hudgins feature extraction, and TinyML classification every `50 ms` (`200 ms` sliding window, 75% overlap). Raw tree probabilities pass through exponential smoothing (`alpha = 0.45`), a confidence/margin hysteresis gate (`0.62` / `0.18`), and `3/5` temporal majority voting before integrating proportional hand position (`0 - 100%`).
-- **Zero-Install Verification & Calibration:** The `UI/` module bundles Three.js and WebXR hand models offline and uses the browser Web Serial API so users can inspect `1 kHz` filtered waveforms (`scope.html`), tune thresholds or switch between real ADC and built-in synthetic sEMG (`MODE,ADC` / `MODE,SIM`), and visualize 3D hand actuation (`index.html`) without desktop dependencies.
+\- **Antagonistic Dual-Channel Sensing:** Instead of relying on a single amplitude threshold, the hardware measures both the anterior forearm flexor (`CH1`) and posterior extensor (`CH2`) relative to an electrically neutral elbow bone reference (Olecranon). This separates flexion (`CLOSE`) and extension (`OPEN`) intents directly at the physiological source.
+
+\- **Single-Supply AFE & Hardware Calibration:** Powered from a single `3.3V` rail, the AFE establishes a `1.65V` mid-rail virtual ground (`VREF`) so bipolar sEMG swings fit the ESP32-S3 `ADC_ATTEN_DB_12` range (`0 - 3.3V`). Stage 1 (`INA333`) keeps gain moderate (`13.2x`) to avoid saturation from Ag/AgCl electrode half-cell DC offsets, followed by a 2nd-order Sallen-Key HPF (`20.24 Hz`), secondary AC gain (`22.28x`, `~294x` total), a 2nd-order LPF (`441.3 Hz`), `BAT54S` ADC protection clamps, and an `ADUM1201` digital isolator on the UART header for safe USB connection.
+
+\- **Dual-Core Real-Time Processing & Anti-Chatter Pipeline:** Core 0 handles deterministic `1000 Hz` ADC sampling and UART command I/O, while Core 1 runs DC baseline tracking, `50 Hz` mains notch filtering, Hudgins feature extraction, and TinyML classification every `50 ms` (`200 ms` sliding window, 75% overlap). Raw tree probabilities pass through exponential smoothing (`alpha = 0.45`), a confidence/margin hysteresis gate (`0.62` / `0.18`), and `3/5` temporal majority voting before integrating proportional hand position (`0 - 100%`).
+
+\- **Zero-Install Verification & Calibration:** The `UI/` module bundles Three.js and WebXR hand models offline and uses the browser Web Serial API so users can inspect `1 kHz` filtered waveforms (`scope.html`), tune thresholds or switch between real ADC and built-in synthetic sEMG (`MODE,ADC` / `MODE,SIM`), and visualize 3D hand actuation (`index.html`) without desktop dependencies.
 
 ---
 
@@ -117,10 +120,10 @@ The custom board integrates two sEMG analog channels and the `ESP32-S3-WROOM-1-N
 
 Two training pipelines are provided under `model_tinyml/scripts/`, along with DSP preprocessing (`preprocessing.py`):
 
-1. **Inline C Random Forest (`train_universal.py`) - Active in Firmware**
-   - Extracts 4 time-domain Hudgins features per channel (`RMS`, `MAV`, `WL`, `ZC`) over `200 ms` windows (`stride = 50 ms`), applies Z-score `StandardScaler`, trains a balanced 15-tree `RandomForestClassifier` (`max_depth = 7`, 80/20 stratified split), and exports an inline C header via `emlearn` (`semg_model_universal.h`).
-2. **Quantized TFLite MLP (`train_tensorflow_tinyml.py`)**
-   - Extracts 6 Extended Hudgins features per channel (`RMS`, `MAV`, `WL`, `ZC`, `SSC`, `WAMP`, 12 total inputs) over `200 ms` windows (`stride = 25 ms`), trains a Keras MLP (`48 -> Dropout(0.1) -> 24 -> Softmax(3)`), applies INT8 Post-Training Quantization, and exports `model_data.h` (`6,760 bytes`, `92.22%` 80/20 test accuracy on `EMG-data.csv` Subject 1; see [model_tinyml/README_MODEL.md](model_tinyml/README_MODEL.md)).
+1. **Inline C Random Forest (`train_universal.py`) - Active in Firmware**<br>
+   \- Extracts 4 time-domain Hudgins features per channel (`RMS`, `MAV`, `WL`, `ZC`) over `200 ms` windows (`stride = 50 ms`), applies Z-score `StandardScaler`, trains a balanced 15-tree `RandomForestClassifier` (`max_depth = 7`, 80/20 stratified split), and exports an inline C header via `emlearn` (`semg_model_universal.h`).
+2. **Quantized TFLite MLP (`train_tensorflow_tinyml.py`)**<br>
+   \- Extracts 6 Extended Hudgins features per channel (`RMS`, `MAV`, `WL`, `ZC`, `SSC`, `WAMP`, 12 total inputs) over `200 ms` windows (`stride = 25 ms`), trains a Keras MLP (`48 -> Dropout(0.1) -> 24 -> Softmax(3)`), applies INT8 Post-Training Quantization, and exports `model_data.h` (`6,760 bytes`, `92.22%` 80/20 test accuracy on `EMG-data.csv` Subject 1; see [model_tinyml/README_MODEL.md](model_tinyml/README_MODEL.md)).
 
 ### Setup & Training
 
@@ -146,18 +149,19 @@ python scripts/train_tensorflow_tinyml.py --csv dataset/EMG-data.csv --epochs 10
 
 Built on **ESP-IDF v5.5** (`CONFIG_IDF_TARGET="esp32s3"`, `240 MHz`, `8 MB` flash, `1000 Hz` FreeRTOS tick):
 
-- **Core 0 (`adc_sampler.c`, `main.c`, `telemetry.c`)**:
-  - `esp_timer` triggers every `1000 us` (`1000 Hz`), reads `ADC1_CH3` (`GPIO4`, Flexor) and `ADC1_CH4` (`GPIO5`, Extensor) at 12-bit (`ADC_ATTEN_DB_12`), and pushes samples to a 512-element FreeRTOS queue.
-  - Polls UART0 (`115200 bps`, `GPIO43/44`) for live control commands and logs heap/drop diagnostics every 5 s (when not in `RAW` mode).
-- **Core 1 (`dsp_filters.c`, `feature_extractor.c`, `gesture_classifier.c`)**:
-  - **DSP**: Slow DC baseline EMA tracker (`alpha = 0.002`, initialized at `2048` LSB / `1.65V`) followed by a biquad `50 Hz` Notch filter (`Q = 30.0`, `Fs = 1000 Hz`).
-  - **Features**: Computes 6 Hudgins features per channel (`ZC = 15`, `SSC = 15`, `WAMP = 24` calibrated for the `294x` PCB gain) and Z-score normalizes the 8 tree inputs `[RMS1, MAV1, WL1, ZC1, RMS2, MAV2, WL2, ZC2]` scaled to `int16_t`.
-  - **Classifier & Kinematics**: Runs the 15-tree Random Forest (`semg_model_universal.h`), applies probability EMA (`alpha = 0.45`), confidence/margin hysteresis (`conf >= 0.62`, `margin >= 0.18`), `3/5` majority voting debounce, and integrates proportional hand position (`0.0%` Open to `100.0%` Close).
+\- **Core 0 (`adc_sampler.c`, `main.c`, `telemetry.c`)**:<br>
+&nbsp;&nbsp;\- `esp_timer` triggers every `1000 us` (`1000 Hz`), reads `ADC1_CH3` (`GPIO4`, Flexor) and `ADC1_CH4` (`GPIO5`, Extensor) at 12-bit (`ADC_ATTEN_DB_12`), and pushes samples to a 512-element FreeRTOS queue.<br>
+&nbsp;&nbsp;\- Polls UART0 (`115200 bps`, `GPIO43/44`) for live control commands and logs heap/drop diagnostics every 5 s (when not in `RAW` mode).
+
+\- **Core 1 (`dsp_filters.c`, `feature_extractor.c`, `gesture_classifier.c`)**:<br>
+&nbsp;&nbsp;\- **DSP**: Slow DC baseline EMA tracker (`alpha = 0.002`, initialized at `2048` LSB / `1.65V`) followed by a biquad `50 Hz` Notch filter (`Q = 30.0`, `Fs = 1000 Hz`).<br>
+&nbsp;&nbsp;\- **Features**: Computes 6 Hudgins features per channel (`ZC = 15`, `SSC = 15`, `WAMP = 24` calibrated for the `294x` PCB gain) and Z-score normalizes the 8 tree inputs `[RMS1, MAV1, WL1, ZC1, RMS2, MAV2, WL2, ZC2]` scaled to `int16_t`.<br>
+&nbsp;&nbsp;\- **Classifier & Kinematics**: Runs the 15-tree Random Forest (`semg_model_universal.h`), applies probability EMA (`alpha = 0.45`), confidence/margin hysteresis (`conf >= 0.62`, `margin >= 0.18`), `3/5` majority voting debounce, and integrates proportional hand position (`0.0%` Open to `100.0%` Close).
 
 ### Firmware Variants
 
-- `firmware_esp32s3/`: Primary 2-channel hardware acquisition firmware. Currently embeds the 15-tree CH2-only calibrated Random Forest (`semg_model_universal.h`) while sampling both `GPIO4` and `GPIO5` and streaming dual-channel `RMS1`/`RMS2`.
-- `firmware_esp32s3_ch2_demo/`: Single-channel demo variant adding runtime CH2 control modes (`CH2,TINYML`, `CH2,LEVEL`, `CH2,TOGGLE`), live rest calibration (`CH2,CAL`), custom RMS thresholds (`CH2,TH,<lo>,<hi>`), and synthetic CH1 coupling in `SIM` mode.
+\- `firmware_esp32s3/`: Primary 2-channel hardware acquisition firmware. Currently embeds the 15-tree CH2-only calibrated Random Forest (`semg_model_universal.h`) while sampling both `GPIO4` and `GPIO5` and streaming dual-channel `RMS1`/`RMS2`.<br>
+\- `firmware_esp32s3_ch2_demo/`: Single-channel demo variant adding runtime CH2 control modes (`CH2,TINYML`, `CH2,LEVEL`, `CH2,TOGGLE`), live rest calibration (`CH2,CAL`), custom RMS thresholds (`CH2,TH,<lo>,<hi>`), and synthetic CH1 coupling in `SIM` mode.
 
 ### Serial Telemetry Protocol (`115200 bps`)
 
@@ -200,8 +204,8 @@ The web interface runs 100% offline with bundled Three.js libraries and `.glb` h
 | :---: | :---: |
 | ![3D Hand UI](docs/images/web_3d_hand_real.png) | ![Web Scope UI](docs/images/web_scope_real.png) |
 
-- **`UI/index.html`**: 3D rigged prosthetic hand with smooth pose transitions (`1`: Relax, `2`: Fist, `3`: Open, or live ESP32-S3 TinyML decisions) and a real-time dual-channel RMS bar/line monitor.
-- **`UI/scope.html`**: Dual-channel 1000 Hz waveform oscilloscope (`RAWB` mode), DC bias / Vpp / RMS / activation readouts for CH1 & CH2, live TinyML inference monitor, UART command console, and CSV waveform export.
+\- **`UI/index.html`**: 3D rigged prosthetic hand with smooth pose transitions (`1`: Relax, `2`: Fist, `3`: Open, or live ESP32-S3 TinyML decisions) and a real-time dual-channel RMS bar/line monitor.<br>
+\- **`UI/scope.html`**: Dual-channel 1000 Hz waveform oscilloscope (`RAWB` mode), DC bias / Vpp / RMS / activation readouts for CH1 & CH2, live TinyML inference monitor, UART command console, and CSV waveform export.
 
 ### Run Locally
 
